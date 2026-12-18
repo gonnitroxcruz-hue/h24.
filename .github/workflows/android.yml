@@ -1,0 +1,49 @@
+name: Compilar H24 Android
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Extraer proyecto Android
+        run: |
+          set -e
+          unzip -oq 'H24_Proyecto_Android(1).zip' -d proyecto
+          ROOT="$(find proyecto -name settings.gradle -printf '%h\n' | head -n 1)"
+          test -n "$ROOT"
+          cp -R "$ROOT"/. .
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+
+      - name: Compilar APK
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: '8.9'
+          arguments: assembleDebug --no-daemon
+
+      - name: Guardar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: H24-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
