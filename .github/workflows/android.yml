@@ -1,9 +1,10 @@
 name: Compilar H24 Android
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -12,16 +13,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Descargar repositorio
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Extraer proyecto Android
+      - name: Preparar proyecto
         run: |
-          set -e
+          sudo apt-get update
+          sudo apt-get install -y unzip
           unzip -oq 'H24_Proyecto_Android(1).zip' -d proyecto
-          ROOT="$(find proyecto -name settings.gradle -printf '%h\n' | head -n 1)"
-          test -n "$ROOT"
-          cp -R "$ROOT"/. .
+          find proyecto -name settings.gradle -o -name settings.gradle.kts
 
       - name: Configurar Java
         uses: actions/setup-java@v4
@@ -29,21 +28,27 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Configurar Android
+      - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Instalar SDK
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Instalar componentes
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Compilar APK
-        uses: gradle/gradle-build-action@v3
-        with:
-          gradle-version: '8.9'
-          arguments: assembleDebug --no-daemon
+      - name: Compilar
+        run: |
+          ROOT="$(find proyecto -name settings.gradle -printf '%h\n' | head -n 1)"
+          if [ -z "$ROOT" ]; then
+            ROOT="$(find proyecto -name settings.gradle.kts -printf '%h\n' | head -n 1)"
+          fi
+          test -n "$ROOT"
+          cd "$ROOT"
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
 
-      - name: Guardar APK
+      - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
           name: H24-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: proyecto/**/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          
